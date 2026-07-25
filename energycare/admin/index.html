@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body class="body">
+<div id="app-header"></div>
+<div class="main-content">
+    <div class="container">
+        <h1 id="welcome-title"></h1>
+        <p data-i18n="admin_dashboard_description"></p>
+
+        <div class="features">
+            <h2><span data-i18n="admin_dashboard"></span>:</h2>
+            <ul>
+                <li><a href="feedback.html" data-i18n="manage_feedback"></a></li>
+                <li><a href="complaints.html" data-i18n="manage_complaints"></a></li>
+                <li><a href="bills.html" data-i18n="manage_bills"></a></li>
+                <li><a href="notification.html" data-i18n="send_notifications"></a></li>
+                <li><a href="service-status.html" data-i18n="monitor_service_status"></a></li>
+                <li><a href="meter-reading.html" data-i18n="manage_meter_readings"></a></li>
+            </ul>
+        </div>
+    </div>
+</div>
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.ui.renderHeader("admin");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+    document.getElementById("welcome-title").textContent =
+        (EC.i18n.getLang() === "ar" ? "مرحبًا " : "Bienvenue ") + session.user_name + " (" + EC.i18n.t("admin_role") + ") 👋";
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2 data-i18n="manage_feedback_title"></h2>
+
+    <table class="feedback-table">
+        <thead>
+            <tr>
+                <th data-i18n="feedback_id"></th>
+                <th data-i18n="user"></th>
+                <th data-i18n="rating"></th>
+                <th data-i18n="comment"></th>
+                <th data-i18n="actions"></th>
+            </tr>
+        </thead>
+        <tbody id="feedback-body"></tbody>
+    </table>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.ui.renderHeader("admin");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    function render() {
+        var data = EC.db.load();
+        var usersById = {};
+        data.users.forEach(function (u) { usersById[u.id] = u; });
+        var feedbacks = data.feedback.slice().sort(function (a, b) { return b.id - a.id; });
+
+        var body = document.getElementById("feedback-body");
+        body.innerHTML = "";
+        if (feedbacks.length === 0) {
+            body.innerHTML = '<tr><td colspan="5">' + EC.i18n.t("no_feedbacks") + "</td></tr>";
+            return;
+        }
+        feedbacks.forEach(function (f) {
+            var user = usersById[f.user_id];
+            var tr = document.createElement("tr");
+            tr.innerHTML =
+                "<td>" + f.id + "</td>" +
+                "<td>" + ((user && user.name) || EC.i18n.t("unknown_user")) + "</td>" +
+                "<td>" + "⭐".repeat(f.rating) + "</td>" +
+                "<td>" + f.comment + "</td>" +
+                '<td><a href="#" class="delete-link" data-id="' + f.id + '">🗑 ' + EC.i18n.t("delete") + "</a></td>";
+            body.appendChild(tr);
+        });
+
+        body.querySelectorAll(".delete-link").forEach(function (link) {
+            link.addEventListener("click", function (e) {
+                e.preventDefault();
+                if (!confirm(EC.i18n.t("confirm_delete"))) return;
+                var id = parseInt(link.getAttribute("data-id"), 10);
+                var d = EC.db.load();
+                d.feedback = d.feedback.filter(function (x) { return x.id !== id; });
+                EC.db.save(d);
+                render();
+            });
+        });
+    }
+
+    render();
+});
+</script>
+</body>
+</html>

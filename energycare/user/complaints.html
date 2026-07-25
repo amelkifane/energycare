@@ -1,0 +1,138 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2 data-i18n="my_complaints"></h2>
+
+    <h3 data-i18n="add_complaint"></h3>
+    <form id="complaint-form">
+        <label for="type" data-i18n="complaint_type"></label>:
+        <select name="type" id="type" required>
+            <option value="فواتير" data-i18n="bills"></option>
+            <option value="خدمة العملاء" data-i18n="customer_service"></option>
+            <option value="أخرى" data-i18n="other"></option>
+        </select><br><br>
+
+        <label for="other_type" data-i18n="if_other"></label>:
+        <input type="text" name="other_type" id="other_type" data-i18n-placeholder="write_complaint_type" style="display:none;"><br><br>
+
+        <label for="description" data-i18n="complaint_description"></label>:
+        <textarea name="description" id="description" rows="4" required></textarea><br><br>
+
+        <p style="color:red; display:none;" id="complaint-error"></p>
+
+        <button type="submit" data-i18n="submit_complaint"></button>
+    </form>
+
+    <hr>
+
+    <p id="no-complaints" data-i18n="no_complaints" style="display:none;"></p>
+    <table class="complaints-table" id="complaints-table" style="display:none;">
+        <thead>
+            <tr>
+                <th data-i18n="complaint_id"></th>
+                <th data-i18n="complaint_type"></th>
+                <th data-i18n="complaint_description"></th>
+                <th data-i18n="status"></th>
+            </tr>
+        </thead>
+        <tbody id="complaints-body"></tbody>
+    </table>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("user", "../");
+    if (!session) return;
+    EC.ui.renderHeader("user");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    document.getElementById("type").addEventListener("change", function () {
+        var otherInput = document.getElementById("other_type");
+        if (this.value === "أخرى") {
+            otherInput.style.display = "block";
+        } else {
+            otherInput.style.display = "none";
+            otherInput.value = "";
+        }
+    });
+
+    function render() {
+        var data = EC.db.load();
+        var complaints = data.complaints
+            .filter(function (c) { return c.user_id === session.user_id; })
+            .sort(function (a, b) { return b.id - a.id; });
+
+        var body = document.getElementById("complaints-body");
+        body.innerHTML = "";
+        if (complaints.length === 0) {
+            document.getElementById("no-complaints").style.display = "block";
+            document.getElementById("complaints-table").style.display = "none";
+            return;
+        }
+        document.getElementById("no-complaints").style.display = "none";
+        document.getElementById("complaints-table").style.display = "table";
+
+        complaints.forEach(function (c) {
+            var tr = document.createElement("tr");
+            var statusLabel = c.status === "قيد المعالجة" ? EC.i18n.t("pending") : c.status === "تم الحل" ? EC.i18n.t("resolved") : c.status;
+            tr.innerHTML =
+                "<td>" + c.id + "</td>" +
+                "<td>" + c.type + "</td>" +
+                "<td>" + c.description + "</td>" +
+                "<td>" + statusLabel + "</td>";
+            body.appendChild(tr);
+        });
+    }
+
+    document.getElementById("complaint-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var type = document.getElementById("type").value;
+        var otherType = document.getElementById("other_type").value.trim();
+        var description = document.getElementById("description").value.trim();
+        var errorEl = document.getElementById("complaint-error");
+
+        if (type === "أخرى" && otherType) type = otherType;
+
+        if (!description) {
+            errorEl.textContent = EC.i18n.t("please_enter_description");
+            errorEl.style.display = "block";
+            return;
+        }
+        errorEl.style.display = "none";
+
+        var data = EC.db.load();
+        var id = EC.db.nextId(data, "complaints");
+        data.complaints.push({
+            id: id,
+            user_id: session.user_id,
+            type: type,
+            description: description,
+            status: "قيد المعالجة",
+        });
+        EC.db.save(data);
+        e.target.reset();
+        document.getElementById("other_type").style.display = "none";
+        render();
+    });
+
+    render();
+});
+</script>
+</body>
+</html>

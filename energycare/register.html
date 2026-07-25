@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EnergyCare</title>
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="assets/css/style.css">
+</head>
+<body class="body">
+<button id="lang-switch-standalone" type="button" style="position:fixed; top:14px; left:14px; z-index:1001; background:var(--accent); color:#1d2b26; border:none; border-radius:8px; padding:8px 12px; font-weight:700; cursor:pointer;">AR / FR</button>
+
+<div class="container">
+    <h1 data-i18n="register_title"></h1>
+    <div class="error" id="error-box" style="display:none;"></div>
+    <div class="success" id="success-box" style="display:none;"></div>
+
+    <form id="register-form">
+        <div class="form-group">
+            <label for="name" data-i18n="name_label"></label>
+            <input type="text" name="name" id="name" required>
+        </div>
+        <div class="form-group">
+            <label for="email" data-i18n="email_label"></label>
+            <input type="email" name="email" id="email" required>
+        </div>
+        <div class="form-group">
+            <label for="password" data-i18n="password_label"></label>
+            <div class="password-container">
+                <input type="password" name="password" id="password" required>
+                <span id="togglePassword" class="eye-icon">👁</span>
+            </div>
+        </div>
+        <div class="form-group">
+            <label for="confirm_password" data-i18n="confirm_password_label"></label>
+            <div class="password-container">
+                <input type="password" name="confirm_password" id="confirm_password" required>
+                <span id="toggleConfirmPassword" class="eye-icon">👁</span>
+            </div>
+        </div>
+        <button type="submit" class="btn" data-i18n="create_account_btn"></button>
+        <p><a href="login.html" data-i18n="login_redirect"></a></p>
+    </form>
+</div>
+
+<script src="assets/js/db.js"></script>
+<script src="assets/js/i18n.js"></script>
+<script src="assets/js/auth.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    EC.i18n.init();
+    document.getElementById("lang-switch-standalone").addEventListener("click", function () {
+        EC.i18n.setLang(EC.i18n.getLang() === "ar" ? "fr" : "ar");
+    });
+
+    function wireToggle(inputId, toggleId) {
+        var input = document.getElementById(inputId);
+        var toggle = document.getElementById(toggleId);
+        toggle.addEventListener("click", function () {
+            var type = input.type === "password" ? "text" : "password";
+            input.type = type;
+            toggle.textContent = type === "password" ? "👁" : "🙈";
+        });
+    }
+    wireToggle("password", "togglePassword");
+    wireToggle("confirm_password", "toggleConfirmPassword");
+
+    document.getElementById("register-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var name = document.getElementById("name").value.trim();
+        var email = document.getElementById("email").value.trim();
+        var password = document.getElementById("password").value.trim();
+        var confirm = document.getElementById("confirm_password").value.trim();
+        var errorBox = document.getElementById("error-box");
+        var successBox = document.getElementById("success-box");
+        errorBox.style.display = "none";
+        successBox.style.display = "none";
+
+        if (!name || !email || !password || !confirm) {
+            errorBox.textContent = EC.i18n.t("error_fill_all_fields");
+            errorBox.style.display = "block";
+            return;
+        }
+        if (password !== confirm) {
+            errorBox.textContent = EC.i18n.t("error_password_mismatch");
+            errorBox.style.display = "block";
+            return;
+        }
+
+        var result = EC.auth.register(name, email, password);
+        if (!result.ok) {
+            errorBox.textContent = EC.i18n.t(result.error);
+            errorBox.style.display = "block";
+            return;
+        }
+
+        successBox.textContent = EC.i18n.t("register_success");
+        successBox.style.display = "block";
+        setTimeout(function () { window.location.href = "login.html"; }, 1200);
+    });
+});
+</script>
+</body>
+</html>

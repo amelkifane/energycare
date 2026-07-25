@@ -1,0 +1,52 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+<div class="container">
+    <h2 data-i18n="notifications_title"></h2>
+    <ul class="notifications-list" id="notif-list"></ul>
+    <p id="no-notif" data-i18n="no_notifications" style="display:none;"></p>
+</div>
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("user", "../");
+    if (!session) return;
+    EC.ui.renderHeader("user");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    var data = EC.db.load();
+    var notifs = data.notifications
+        .filter(function (n) { return n.global === 1 || n.user_id === session.user_id; })
+        .sort(function (a, b) { return b.id - a.id; });
+
+    var list = document.getElementById("notif-list");
+    if (notifs.length === 0) {
+        document.getElementById("no-notif").style.display = "block";
+    } else {
+        notifs.forEach(function (n) {
+            var li = document.createElement("li");
+            li.className = n.is_read ? "read" : "unread";
+            li.innerHTML = "<p>" + n.message + "</p>";
+            list.appendChild(li);
+            n.is_read = 1;
+        });
+        EC.db.save(data);
+    }
+});
+</script>
+</body>
+</html>

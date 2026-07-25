@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2 data-i18n="all_bills"></h2>
+
+    <form id="filter-form" style="margin-bottom:20px;">
+        <label for="search_name" data-i18n="filter_by_user"></label>
+        <input type="text" id="search_name">
+
+        <label for="meter_type" data-i18n="meter_type"></label>
+        <select id="meter_type">
+            <option value="" data-i18n="all_dash"></option>
+            <option value="كهرباء" data-i18n="electricity"></option>
+            <option value="غاز" data-i18n="gas"></option>
+        </select>
+
+        <button type="submit">🔍 <span data-i18n="search"></span></button>
+    </form>
+
+    <p id="no-bills" data-i18n="no_bills" style="display:none;"></p>
+    <table class="complaints-table" id="bills-table" style="display:none;">
+        <thead>
+            <tr>
+                <th data-i18n="user"></th>
+                <th data-i18n="meter_type"></th>
+                <th data-i18n="amount"></th>
+                <th data-i18n="due_date"></th>
+                <th data-i18n="status"></th>
+                <th data-i18n="payment"></th>
+            </tr>
+        </thead>
+        <tbody id="bills-body"></tbody>
+    </table>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.ui.renderHeader("admin");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    function render() {
+        var nameFilter = document.getElementById("search_name").value.trim().toLowerCase();
+        var typeFilter = document.getElementById("meter_type").value;
+
+        var data = EC.db.load();
+        var usersById = {};
+        data.users.forEach(function (u) { usersById[u.id] = u; });
+        var readingsById = {};
+        data.readings.forEach(function (r) { readingsById[r.id] = r; });
+
+        var bills = data.bills.filter(function (b) {
+            var user = usersById[b.user_id];
+            var reading = readingsById[b.reading_id];
+            if (nameFilter && (!user || !(user.name || "").toLowerCase().includes(nameFilter))) return false;
+            if (typeFilter && (!reading || reading.meter_type !== typeFilter)) return false;
+            return true;
+        }).sort(function (a, b) { return a.user_id - b.user_id; });
+
+        var body = document.getElementById("bills-body");
+        body.innerHTML = "";
+        if (bills.length === 0) {
+            document.getElementById("no-bills").style.display = "block";
+            document.getElementById("bills-table").style.display = "none";
+            return;
+        }
+        document.getElementById("no-bills").style.display = "none";
+        document.getElementById("bills-table").style.display = "table";
+
+        bills.forEach(function (b) {
+            var user = usersById[b.user_id] || {};
+            var reading = readingsById[b.reading_id] || {};
+            var tr = document.createElement("tr");
+            var payCell = b.paid
+                ? '<span class="paid-label">' + EC.i18n.t("paid_label") + "</span>"
+                : '<button class="pay-button" data-id="' + b.id + '">' + EC.i18n.t("pay_button") + "</button>";
+            tr.innerHTML =
+                "<td>" + (user.name || "") + "</td>" +
+                "<td>" + (reading.meter_type === "كهرباء" ? EC.i18n.t("electricity") : reading.meter_type === "غاز" ? EC.i18n.t("gas") : (reading.meter_type || "")) + "</td>" +
+                "<td>" + b.amount + " دج</td>" +
+                "<td>" + b.due_date + "</td>" +
+                "<td>" + (b.paid ? EC.i18n.t("paid") : EC.i18n.t("unpaid")) + "</td>" +
+                "<td>" + payCell + "</td>";
+            body.appendChild(tr);
+        });
+
+        body.querySelectorAll(".pay-button").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var id = parseInt(btn.getAttribute("data-id"), 10);
+                var d = EC.db.load();
+                var bill = d.bills.find(function (x) { return x.id === id; });
+                if (bill) { bill.paid = 1; EC.db.save(d); render(); }
+            });
+        });
+    }
+
+    document.getElementById("filter-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        render();
+    });
+
+    render();
+});
+</script>
+</body>
+</html>

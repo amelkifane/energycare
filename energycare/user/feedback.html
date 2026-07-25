@@ -1,0 +1,169 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2 id="form-title"></h2>
+
+    <form id="feedback-form">
+        <input type="hidden" id="edit_id" value="">
+        <label data-i18n="rating"></label>:
+        <div class="rating" id="rating-stars">
+            <input type="radio" id="star5" name="rating" value="5" required><label for="star5" class="star">★</label>
+            <input type="radio" id="star4" name="rating" value="4"><label for="star4" class="star">★</label>
+            <input type="radio" id="star3" name="rating" value="3"><label for="star3" class="star">★</label>
+            <input type="radio" id="star2" name="rating" value="2"><label for="star2" class="star">★</label>
+            <input type="radio" id="star1" name="rating" value="1"><label for="star1" class="star">★</label>
+        </div>
+
+        <label for="comment" data-i18n="comment"></label>:
+        <input list="comments" id="comment" required>
+        <datalist id="comments">
+            <option data-i18n-value="good_service"></option>
+            <option data-i18n-value="excellent"></option>
+            <option data-i18n-value="bad"></option>
+            <option data-i18n-value="good_needs_improvement"></option>
+        </datalist>
+
+        <div class="form-btn">
+            <button type="submit" id="submit-btn" data-i18n="submit_feedback"></button>
+        </div>
+    </form>
+
+    <h3 data-i18n="all_feedbacks"></h3>
+    <table class="feedback-table">
+        <thead>
+            <tr>
+                <th data-i18n="feedback_id"></th>
+                <th data-i18n="user"></th>
+                <th data-i18n="rating"></th>
+                <th data-i18n="comment"></th>
+                <th data-i18n="actions"></th>
+            </tr>
+        </thead>
+        <tbody id="feedback-body"></tbody>
+    </table>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("user", "../");
+    if (!session) return;
+    EC.ui.renderHeader("user");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    // datalist options traduits (data-i18n ne gère pas <option> proprement pour value)
+    document.querySelectorAll("#comments option").forEach(function (opt) {
+        opt.value = EC.i18n.t(opt.getAttribute("data-i18n-value"));
+    });
+
+    function refreshTitle() {
+        var editId = document.getElementById("edit_id").value;
+        document.getElementById("form-title").textContent = editId ? EC.i18n.t("edit_feedback") : EC.i18n.t("add_feedback");
+        document.getElementById("submit-btn").textContent = editId ? EC.i18n.t("update") : EC.i18n.t("submit_feedback");
+    }
+    refreshTitle();
+
+    function render() {
+        var data = EC.db.load();
+        var feedbacks = data.feedback.slice().sort(function (a, b) { return b.id - a.id; });
+        var usersById = {};
+        data.users.forEach(function (u) { usersById[u.id] = u; });
+
+        var body = document.getElementById("feedback-body");
+        body.innerHTML = "";
+        if (feedbacks.length === 0) {
+            body.innerHTML = '<tr><td colspan="5">' + EC.i18n.t("no_feedbacks") + '</td></tr>';
+            return;
+        }
+        feedbacks.forEach(function (f) {
+            var owner = f.user_id === session.user_id;
+            var userName = owner ? session.user_name : ((usersById[f.user_id] && usersById[f.user_id].name) || EC.i18n.t("unknown_user"));
+            var actions = "---";
+            if (owner) {
+                actions = '<a href="#" class="edit-link" data-id="' + f.id + '">✏️ ' + EC.i18n.t("edit") + '</a> | ' +
+                          '<a href="#" class="delete-link" data-id="' + f.id + '">🗑 ' + EC.i18n.t("delete") + '</a>';
+            }
+            var tr = document.createElement("tr");
+            tr.innerHTML =
+                "<td>" + f.id + "</td>" +
+                "<td>" + userName + "</td>" +
+                "<td>" + "⭐".repeat(f.rating) + "</td>" +
+                "<td>" + f.comment + "</td>" +
+                "<td>" + actions + "</td>";
+            body.appendChild(tr);
+        });
+
+        body.querySelectorAll(".delete-link").forEach(function (link) {
+            link.addEventListener("click", function (e) {
+                e.preventDefault();
+                if (!confirm(EC.i18n.t("confirm_delete"))) return;
+                var id = parseInt(link.getAttribute("data-id"), 10);
+                var d = EC.db.load();
+                d.feedback = d.feedback.filter(function (f) { return !(f.id === id && f.user_id === session.user_id); });
+                EC.db.save(d);
+                render();
+            });
+        });
+        body.querySelectorAll(".edit-link").forEach(function (link) {
+            link.addEventListener("click", function (e) {
+                e.preventDefault();
+                var id = parseInt(link.getAttribute("data-id"), 10);
+                var d = EC.db.load();
+                var f = d.feedback.find(function (x) { return x.id === id && x.user_id === session.user_id; });
+                if (!f) return;
+                document.getElementById("edit_id").value = f.id;
+                document.getElementById("comment").value = f.comment;
+                var starInput = document.getElementById("star" + f.rating);
+                if (starInput) starInput.checked = true;
+                refreshTitle();
+                window.scrollTo({ top: 0, behavior: "smooth" });
+            });
+        });
+    }
+
+    document.getElementById("feedback-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var rating = parseInt((document.querySelector("input[name='rating']:checked") || {}).value || 0, 10);
+        var comment = document.getElementById("comment").value.trim();
+        if (!rating || !comment) return;
+
+        var editId = document.getElementById("edit_id").value;
+        var data = EC.db.load();
+
+        if (editId) {
+            var f = data.feedback.find(function (x) { return x.id === parseInt(editId, 10) && x.user_id === session.user_id; });
+            if (f) { f.rating = rating; f.comment = comment; }
+        } else {
+            var already = data.feedback.some(function (x) { return x.user_id === session.user_id; });
+            if (!already) {
+                var id = EC.db.nextId(data, "feedback");
+                data.feedback.push({ id: id, user_id: session.user_id, rating: rating, comment: comment });
+            }
+        }
+        EC.db.save(data);
+        e.target.reset();
+        document.getElementById("edit_id").value = "";
+        refreshTitle();
+        render();
+    });
+
+    render();
+});
+</script>
+</body>
+</html>

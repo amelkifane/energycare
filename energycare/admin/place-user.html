@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css" />
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../assets/css/style.css">
+<style>
+  body { text-align: center; padding: 20px; }
+  #map { height: 500px; width: 90%; margin: auto; border: 2px solid var(--primary); border-radius: 10px; }
+</style>
+</head>
+<body>
+<h2 data-i18n="user_location"></h2>
+<div id="map"></div>
+<p id="not-found" data-i18n="location_not_found" style="display:none;"></p>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.i18n.init();
+
+    var params = new URLSearchParams(window.location.search);
+    var userId = parseInt(params.get("user_id"), 10);
+    var data = EC.db.load();
+    var location = data.locations.find(function (l) { return l.user_id === userId; });
+
+    if (!location) {
+        document.getElementById("map").style.display = "none";
+        document.getElementById("not-found").style.display = "block";
+        return;
+    }
+
+    var map = L.map("map").setView([location.lat, location.lon], 13);
+    L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+        attribution: "© OpenStreetMap contributors",
+    }).addTo(map);
+    L.marker([location.lat, location.lon]).addTo(map).bindPopup(EC.i18n.t("user_location_popup")).openPopup();
+});
+</script>
+</body>
+</html>

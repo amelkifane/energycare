@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.3/dist/leaflet.css" />
+<style>
+  #map { height: 420px; width: 90%; margin: 20px auto; border: 2px solid var(--primary); border-radius: 10px; }
+</style>
+</head>
+<body>
+<div id="app-header"></div>
+<div class="container">
+    <h2><span data-i18n="current_status"></span>: <span id="status"></span></h2>
+
+    <label>
+        <input type="checkbox" id="toggleSwitch">
+        <span data-i18n="toggle_label"></span>
+    </label>
+
+    <br><br>
+    <button id="locate-btn" type="button">📍 <span data-i18n="get_location"></span></button>
+    <p id="locationStatus"></p>
+    <div id="map"></div>
+    <div class="message" id="toggle-message" style="display:none;"></div>
+</div>
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.3/dist/leaflet.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("user", "../");
+    if (!session) return;
+    EC.ui.renderHeader("user");
+    EC.i18n.init();
+
+    var data = EC.db.load();
+    var stateRow = data.userStates.find(function (s) { return s.user_id === session.user_id; });
+    var state = stateRow ? stateRow.state : 1;
+
+    var statusEl = document.getElementById("status");
+    var toggle = document.getElementById("toggleSwitch");
+    function refreshStatus() {
+        statusEl.textContent = state == 1 ? EC.i18n.t("on") : EC.i18n.t("off");
+        toggle.checked = state == 1;
+    }
+    refreshStatus();
+
+    toggle.addEventListener("change", function () {
+        state = toggle.checked ? 1 : 0;
+        var d = EC.db.load();
+        var row = d.userStates.find(function (s) { return s.user_id === session.user_id; });
+        if (row) { row.state = state; } else { d.userStates.push({ user_id: session.user_id, state: state }); }
+        EC.db.save(d);
+        refreshStatus();
+
+        var msg = document.getElementById("toggle-message");
+        msg.textContent = state == 1 ? EC.i18n.t("service_enabled") : EC.i18n.t("service_disabled");
+        msg.style.display = "block";
+        setTimeout(function () { msg.style.display = "none"; }, 3000);
+    });
+
+    var locBtn = document.getElementById("locate-btn");
+    var locStatus = document.getElementById("locationStatus");
+    var mapInstance = null;
+
+    locBtn.addEventListener("click", function () {
+        if (!navigator.geolocation) {
+            locStatus.textContent = EC.i18n.t("location_not_supported");
+            return;
+        }
+        locStatus.textContent = EC.i18n.t("locating");
+        navigator.geolocation.getCurrentPosition(function (position) {
+            var lat = position.coords.latitude;
+            var lon = position.coords.longitude;
+
+            var d = EC.db.load();
+            var row = d.locations.find(function (l) { return l.user_id === session.user_id; });
+            if (row) { row.lat = lat; row.lon = lon; } else { d.locations.push({ user_id: session.user_id, lat: lat, lon: lon }); }
+            EC.db.save(d);
+
+            locStatus.textContent = EC.i18n.t("location_success");
+
+            if (mapInstance) { mapInstance.remove(); }
+            mapInstance = L.map("map").setView([lat, lon], 13);
+            L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+                attribution: "© OpenStreetMap contributors",
+            }).addTo(mapInstance);
+            L.marker([lat, lon]).addTo(mapInstance).bindPopup("📍 " + EC.i18n.t("location_success")).openPopup();
+        }, function (error) {
+            locStatus.textContent = "❌ " + (error.message || EC.i18n.t("location_failed"));
+        });
+    });
+
+    EC.ui.renderFooter();
+});
+</script>
+</body>
+</html>

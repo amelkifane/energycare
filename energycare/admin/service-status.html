@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2 data-i18n="blocked_users"></h2>
+    <p id="no-blocked" style="display:none;"></p>
+    <table class="complaints-table" id="blocked-table" style="display:none;">
+        <thead>
+            <tr>
+                <th data-i18n="username"></th>
+                <th data-i18n="email"></th>
+                <th data-i18n="status"></th>
+                <th data-i18n="location"></th>
+            </tr>
+        </thead>
+        <tbody id="blocked-body"></tbody>
+    </table>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.ui.renderHeader("admin");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    var data = EC.db.load();
+    var blockedUserIds = data.userStates.filter(function (s) { return s.state == 0; }).map(function (s) { return s.user_id; });
+    var users = data.users.filter(function (u) { return blockedUserIds.includes(u.id); });
+
+    var body = document.getElementById("blocked-body");
+    if (users.length === 0) {
+        document.getElementById("no-blocked").textContent = "—";
+        document.getElementById("no-blocked").style.display = "block";
+        return;
+    }
+    document.getElementById("blocked-table").style.display = "table";
+    users.forEach(function (u) {
+        var tr = document.createElement("tr");
+        tr.innerHTML =
+            "<td>" + (u.username || u.name) + "</td>" +
+            "<td>" + u.email + "</td>" +
+            "<td>" + EC.i18n.t("blocked") + "</td>" +
+            '<td><a class="btn-place" href="place-user.html?user_id=' + u.id + '">' + EC.i18n.t("location") + "</a></td>";
+        body.appendChild(tr);
+    });
+});
+</script>
+</body>
+</html>

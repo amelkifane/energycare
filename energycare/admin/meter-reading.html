@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2>📊 <span data-i18n="manage_meter_readings"></span></h2>
+
+    <form id="filter-form" style="margin-bottom:20px;">
+        <label for="search_name" data-i18n="user_name"></label>
+        <input type="text" id="search_name">
+
+        <label for="meter_type" data-i18n="meter_type"></label>
+        <select id="meter_type">
+            <option value="" data-i18n="all"></option>
+            <option value="كهرباء" data-i18n="electricity"></option>
+            <option value="غاز" data-i18n="gas"></option>
+        </select>
+
+        <button type="submit">🔍 <span data-i18n="search"></span></button>
+    </form>
+
+    <div class="alert" id="alert-msg" style="display:none;"></div>
+
+    <table class="feedback-table">
+        <thead>
+            <tr>
+                <th>👤 <span data-i18n="user"></span></th>
+                <th>⚡ <span data-i18n="meter_type"></span></th>
+                <th>🔢 <span data-i18n="current_reading"></span></th>
+                <th>💰 <span data-i18n="amount_due"></span></th>
+                <th>✏️ <span data-i18n="edit"></span></th>
+            </tr>
+        </thead>
+        <tbody id="readings-body"></tbody>
+    </table>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.ui.renderHeader("admin");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    function render() {
+        var nameFilter = document.getElementById("search_name").value.trim().toLowerCase();
+        var typeFilter = document.getElementById("meter_type").value;
+
+        var data = EC.db.load();
+        var usersById = {};
+        data.users.forEach(function (u) { usersById[u.id] = u; });
+
+        var readings = data.readings.filter(function (r) {
+            var user = usersById[r.user_id];
+            if (nameFilter && (!user || !(user.name || "").toLowerCase().includes(nameFilter))) return false;
+            if (typeFilter && r.meter_type !== typeFilter) return false;
+            return true;
+        }).sort(function (a, b) { return b.id - a.id; });
+
+        var body = document.getElementById("readings-body");
+        body.innerHTML = "";
+        readings.forEach(function (r) {
+            var user = usersById[r.user_id] || {};
+            var tr = document.createElement("tr");
+            tr.innerHTML =
+                "<td>" + (user.name || "") + "</td>" +
+                "<td>" + (r.meter_type === "كهرباء" ? EC.i18n.t("electricity") : r.meter_type === "غاز" ? EC.i18n.t("gas") : r.meter_type) + "</td>" +
+                "<td>" + r.current_reading + "</td>" +
+                "<td>" + Number(r.amount_due).toFixed(2) + " دج</td>" +
+                "<td>" +
+                '<input type="number" step="0.01" class="new-reading-input" data-id="' + r.id + '" placeholder="' + EC.i18n.t("new_reading") + '"> ' +
+                '<select class="new-type-select" data-id="' + r.id + '">' +
+                '<option value="كهرباء"' + (r.meter_type === "كهرباء" ? " selected" : "") + ">" + EC.i18n.t("electricity") + "</option>" +
+                '<option value="غاز"' + (r.meter_type === "غاز" ? " selected" : "") + ">" + EC.i18n.t("gas") + "</option>" +
+                "</select> " +
+                '<button class="btn save-reading-btn" data-id="' + r.id + '">' + EC.i18n.t("edit") + "</button>" +
+                "</td>";
+            body.appendChild(tr);
+        });
+
+        body.querySelectorAll(".save-reading-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var id = parseInt(btn.getAttribute("data-id"), 10);
+                var input = body.querySelector('.new-reading-input[data-id="' + id + '"]');
+                var select = body.querySelector('.new-type-select[data-id="' + id + '"]');
+                var newReading = parseFloat(input.value);
+                if (isNaN(newReading)) return;
+                var newType = select.value;
+
+                var d = EC.db.load();
+                var reading = d.readings.find(function (x) { return x.id === id; });
+                if (!reading) {
+                    showAlert(EC.i18n.t("reading_not_found"));
+                    return;
+                }
+                var rate = EC.tariffs[newType] || 0;
+                var amountDue = newReading * rate;
+                reading.current_reading = newReading;
+                reading.meter_type = newType;
+                reading.amount_due = amountDue;
+                reading.updated_at = new Date().toISOString();
+
+                var bill = d.bills.find(function (b) { return b.reading_id === id; });
+                if (bill) {
+                    bill.amount = amountDue;
+                    bill.paid = 0;
+                } else {
+                    var billId = EC.db.nextId(d, "bills");
+                    d.bills.push({
+                        id: billId, user_id: reading.user_id, reading_id: id,
+                        amount: amountDue, paid: 0, due_date: new Date().toISOString().slice(0, 10),
+                    });
+                }
+                EC.db.save(d);
+                showAlert(EC.i18n.t("reading_and_bill_updated_successfully"));
+                render();
+            });
+        });
+    }
+
+    function showAlert(msg) {
+        var el = document.getElementById("alert-msg");
+        el.textContent = msg;
+        el.style.display = "block";
+        setTimeout(function () { el.style.display = "none"; }, 3000);
+    }
+
+    document.getElementById("filter-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        render();
+    });
+
+    render();
+});
+</script>
+</body>
+</html>

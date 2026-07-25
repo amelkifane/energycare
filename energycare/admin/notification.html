@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2 data-i18n="send_notification"></h2>
+
+    <div id="send-result" style="display:none;"></div>
+
+    <form id="send-notification-form">
+        <div class="form-group">
+            <label for="recipient-search" data-i18n="search_for_user"></label>
+            <input list="users" id="recipient-search" data-i18n-placeholder="search_for_user_placeholder" required>
+            <datalist id="users"></datalist>
+        </div>
+
+        <div class="form-group">
+            <label for="message" data-i18n="message"></label>
+            <textarea id="message" rows="4" required></textarea>
+        </div>
+
+        <button type="submit" class="btn" data-i18n="send"></button>
+    </form>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.ui.renderHeader("admin");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    var data = EC.db.load();
+    var datalist = document.getElementById("users");
+    var allOpt = document.createElement("option");
+    allOpt.value = EC.i18n.t("all_users");
+    allOpt.setAttribute("data-id", "all");
+    datalist.appendChild(allOpt);
+    data.users.forEach(function (u) {
+        var opt = document.createElement("option");
+        opt.value = u.name;
+        opt.setAttribute("data-id", u.id);
+        datalist.appendChild(opt);
+    });
+
+    function resolveRecipientId(name) {
+        var opts = datalist.querySelectorAll("option");
+        for (var i = 0; i < opts.length; i++) {
+            if (opts[i].value === name) return opts[i].getAttribute("data-id");
+        }
+        return "all";
+    }
+
+    document.getElementById("send-notification-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        var message = document.getElementById("message").value.trim();
+        var resultBox = document.getElementById("send-result");
+        if (!message) {
+            resultBox.textContent = EC.i18n.t("please_write_message");
+            resultBox.style.display = "block";
+            return;
+        }
+
+        var recipientName = document.getElementById("recipient-search").value.trim();
+        var recipientId = resolveRecipientId(recipientName);
+
+        var d = EC.db.load();
+        var id = EC.db.nextId(d, "notifications");
+        if (recipientId === "all") {
+            d.notifications.push({ id: id, user_id: null, global: 1, message: message, is_read: 0 });
+        } else {
+            d.notifications.push({ id: id, user_id: parseInt(recipientId, 10), global: 0, message: message, is_read: 0 });
+        }
+        EC.db.save(d);
+
+        resultBox.textContent = EC.i18n.t("notification_sent_successfully");
+        resultBox.style.display = "block";
+        e.target.reset();
+    });
+});
+</script>
+</body>
+</html>

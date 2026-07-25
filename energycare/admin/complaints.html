@@ -1,0 +1,145 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<title>EnergyCare</title>
+<link rel="stylesheet" href="../assets/css/style.css">
+<link href="https://fonts.googleapis.com/css2?family=Cairo&display=swap" rel="stylesheet">
+</head>
+<body>
+<div id="app-header"></div>
+
+<div class="container">
+    <h2 data-i18n="manage_complaints_title"></h2>
+
+    <form id="filter-form" style="margin-bottom:20px;">
+        <label for="search_name" data-i18n="filter_by_user"></label>
+        <input type="text" id="search_name" data-i18n-placeholder="enter_name">
+
+        <label for="search_status" data-i18n="complaint_status"></label>
+        <select id="search_status">
+            <option value="" data-i18n="all_dash"></option>
+            <option value="قيد المعالجة" data-i18n="pending"></option>
+            <option value="تم الحل" data-i18n="resolved"></option>
+        </select>
+
+        <button type="submit" data-i18n="search"></button>
+    </form>
+
+    <div class="notification success" id="status-updated-msg" style="display:none;" data-i18n="status_updated"></div>
+    <div class="notification error" id="status-deleted-msg" style="display:none;" data-i18n="status_deleted"></div>
+
+    <p id="no-complaints" data-i18n="no_complaints_found" style="display:none;"></p>
+    <table class="complaints-table" id="complaints-table" style="display:none;">
+        <thead>
+            <tr>
+                <th data-i18n="complaint_id"></th>
+                <th data-i18n="user"></th>
+                <th data-i18n="complaint_type"></th>
+                <th data-i18n="complaint_description"></th>
+                <th data-i18n="status"></th>
+                <th data-i18n="actions"></th>
+            </tr>
+        </thead>
+        <tbody id="complaints-body"></tbody>
+    </table>
+</div>
+
+<div id="app-footer"></div>
+
+<script src="../assets/js/db.js"></script>
+<script src="../assets/js/i18n.js"></script>
+<script src="../assets/js/auth.js"></script>
+<script src="../assets/js/app.js"></script>
+<script>
+document.addEventListener("DOMContentLoaded", function () {
+    var session = EC.auth.requireAuth("admin", "../");
+    if (!session) return;
+    EC.ui.renderHeader("admin");
+    EC.ui.renderFooter();
+    EC.i18n.init();
+
+    function render() {
+        var nameFilter = document.getElementById("search_name").value.trim().toLowerCase();
+        var statusFilter = document.getElementById("search_status").value;
+
+        var data = EC.db.load();
+        var usersById = {};
+        data.users.forEach(function (u) { usersById[u.id] = u; });
+
+        var complaints = data.complaints.filter(function (c) {
+            var user = usersById[c.user_id];
+            if (nameFilter && (!user || !(user.name || "").toLowerCase().includes(nameFilter))) return false;
+            if (statusFilter && c.status !== statusFilter) return false;
+            return true;
+        }).sort(function (a, b) { return b.id - a.id; });
+
+        var body = document.getElementById("complaints-body");
+        body.innerHTML = "";
+        if (complaints.length === 0) {
+            document.getElementById("no-complaints").style.display = "block";
+            document.getElementById("complaints-table").style.display = "none";
+            return;
+        }
+        document.getElementById("no-complaints").style.display = "none";
+        document.getElementById("complaints-table").style.display = "table";
+
+        complaints.forEach(function (c) {
+            var user = usersById[c.user_id] || {};
+            var tr = document.createElement("tr");
+            tr.innerHTML =
+                "<td>" + c.id + "</td>" +
+                "<td>" + (user.name || "") + "</td>" +
+                "<td>" + c.type + "</td>" +
+                "<td>" + c.description + "</td>" +
+                "<td>" +
+                '<select class="status-select" data-id="' + c.id + '">' +
+                '<option value="قيد المعالجة"' + (c.status === "قيد المعالجة" ? " selected" : "") + ">" + EC.i18n.t("pending") + "</option>" +
+                '<option value="تم الحل"' + (c.status === "تم الحل" ? " selected" : "") + ">" + EC.i18n.t("resolved") + "</option>" +
+                "</select> " +
+                '<button class="save-status-btn" data-id="' + c.id + '">' + EC.i18n.t("update") + "</button>" +
+                "</td>" +
+                '<td><button class="delete-btn delete-complaint-btn" data-id="' + c.id + '">' + EC.i18n.t("delete") + "</button></td>";
+            body.appendChild(tr);
+        });
+
+        body.querySelectorAll(".save-status-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                var id = parseInt(btn.getAttribute("data-id"), 10);
+                var select = body.querySelector('.status-select[data-id="' + id + '"]');
+                var d = EC.db.load();
+                var c = d.complaints.find(function (x) { return x.id === id; });
+                if (c) {
+                    c.status = select.value;
+                    EC.db.save(d);
+                    document.getElementById("status-updated-msg").style.display = "block";
+                    setTimeout(function () { document.getElementById("status-updated-msg").style.display = "none"; }, 3000);
+                    render();
+                }
+            });
+        });
+
+        body.querySelectorAll(".delete-complaint-btn").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+                if (!confirm(EC.i18n.t("confirm_delete_complaint"))) return;
+                var id = parseInt(btn.getAttribute("data-id"), 10);
+                var d = EC.db.load();
+                d.complaints = d.complaints.filter(function (x) { return x.id !== id; });
+                EC.db.save(d);
+                document.getElementById("status-deleted-msg").style.display = "block";
+                setTimeout(function () { document.getElementById("status-deleted-msg").style.display = "none"; }, 3000);
+                render();
+            });
+        });
+    }
+
+    document.getElementById("filter-form").addEventListener("submit", function (e) {
+        e.preventDefault();
+        render();
+    });
+
+    render();
+});
+</script>
+</body>
+</html>
