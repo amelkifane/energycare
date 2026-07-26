@@ -63,7 +63,7 @@ EC.auth = (function () {
     const session = getSession();
     const prefix = redirectPrefix || "";
     if (!session) {
-      window.location.href = prefix + "login.html";
+      window.location.href = prefix + "index.html";
       return null;
     }
     if (role && session.role !== role) {
