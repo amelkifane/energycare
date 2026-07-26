@@ -74,7 +74,7 @@ EC.ui = (function () {
       logoutLink.addEventListener("click", (e) => {
         e.preventDefault();
         EC.auth.logout();
-        window.location.href = base + "login.html";
+        window.location.href = base + "index.html";
       });
     }
   }
